@@ -1,0 +1,18 @@
+name: angsd
+channels:
+  - conda-forge
+  - bioconda
+  - defaults
+dependencies:
+  ## UNIX utils
+  - gawk
+  - grep
+  - sed
+  - wget
+
+  ## bioinfo CLIs
+  - fastqc=0.11.9
+  - multiqc=1.33
+  - samtools=1.23
+  - star=2.7.11b
+  - subread=2.1

@@ -1,0 +1,11 @@
+name: smk_9_16
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - git
+  - git-lfs
+  - python=3.11
+  - pandas<3
+  - snakemake=9.16

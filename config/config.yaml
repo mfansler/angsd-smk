@@ -1,20 +1,20 @@
 ## system options
-tmpDir: "/scratchLocal/mef3005"
+tmpDir: "/scratch/mef3005"
 
 ## reference options
 genome:
-  fasta: "data/fasta/sacCer3.fa.gz"
+  fasta: "resources/fasta/sacCer3.fa.gz"
   url: "https://hgdownload.soe.ucsc.edu/goldenPath/sacCer3/bigZips/sacCer3.fa.gz"
 txome:
-  gtf: "data/gtf/sacCer3.refSeq.gtf.gz"
+  gtf: "resources/gtf/sacCer3.refSeq.gtf.gz"
   url: "https://hgdownload.soe.ucsc.edu/goldenPath/sacCer3/bigZips/genes/sacCer3.ncbiRefSeq.gtf.gz"
 
 ## data locations
 metadata:
-  tsv: "metadata/PRJEB5348_metadata.tsv"
+  tsv: "resources/metadata/PRJEB5348_metadata.tsv"
   url: "https://www.ebi.ac.uk/ena/portal/api/filereport?accession=PRJEB5348&result=read_run&fields=run_accession,fastq_ftp&format=tsv&download=true"
 sample_map:
-  tsv: "metadata/PRJEB5348_sample_map.tsv"
+  tsv: "resources/metadata/PRJEB5348_sample_map.tsv"
   url: "https://ndownloader.figshare.com/files/2194841"
 
 ## sample options

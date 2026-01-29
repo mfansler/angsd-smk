@@ -1,4 +1,4 @@
-configfile: "config.yaml"
+configfile: "config/config.yaml"
 
 import os
 from sys import stderr
@@ -21,7 +21,7 @@ os.makedirs(config['tmpDir'], exist_ok=True)
 rule all:
   input:
     ## summary of all FastQC
-    "qc/fastqc/fastqc_summary.html"
+    "reports/fastqc/fastqc_summary.html"
 
 ## Question: Why is the `input` key used? Why not `output`?
 
@@ -82,25 +82,35 @@ rule join_ftp_links:
     metadata=config['metadata']['tsv'],
     sample_map=config['sample_map']['tsv']
   output:
-    "metadata/sample_ftp_map.tsv"
+    tsv="resources/metadata/sample_ftp_map.tsv"
+  params:
+    tmp_dir=config['tmpDir']
   shell:
     """
-    join --header -t $'\t' {input.sample_map} {input.metadata} > {output}
+    sample_sorted="{params.tmp_dir}/sample_map.sorted.tsv"
+    meta_sorted="{params.tmp_dir}/metadata.sorted.tsv"
+
+    {{ read -r h; echo "$h"; sort -t $'\t' -k1,1; }} < {input.sample_map} > ${{sample_sorted}}
+    {{ read -r h; echo "$h"; sort -t $'\t' -k1,1; }} < {input.metadata}   > ${{meta_sorted}}
+
+    join --header -t $'\t' ${{sample_sorted}} ${{meta_sorted}} > {output.tsv}
+
+    rm ${{sample_sorted}} ${{meta_sorted}}
     """
 
 ## Task: Rework to download individually
 rule download_sample_fastqs:
   input:
-    tsv="metadata/sample_ftp_map.tsv"
+    tsv="resources/metadata/sample_ftp_map.tsv"
   output:
-    expand("data/fastq/{condition}_{biorep}/{condition}_{biorep}_{lane}.fastq.gz",
+    expand("resources/fastq/{condition}_{biorep}/{condition}_{biorep}_{lane}.fastq.gz",
            lane=list(config['lanes']), allow_missing=True)
   wildcard_constraints:
     condition="(WT|SNF2)",
     biorep="[0-9]+"
   shell:
     """
-    path='data/fastq/{wildcards.condition}_{wildcards.biorep}/{wildcards.condition}_{wildcards.biorep}_'
+    path='resources/fastq/{wildcards.condition}_{wildcards.biorep}/{wildcards.condition}_{wildcards.biorep}_'
     mkdir -p $(dirname $path)
     awk '$3 == "{wildcards.condition}" && $4 == "{wildcards.biorep}"' {input.tsv} |
     while read -r f; do
@@ -115,10 +125,10 @@ rule download_sample_fastqs:
 ################################################################################
 rule fastqc:
   input:
-    fastq="data/fastq/{condition}_{biorep}/{condition}_{biorep}_{lane}.fastq.gz"
+    fastq="resources/fastq/{condition}_{biorep}/{condition}_{biorep}_{lane}.fastq.gz"
   output:
-    html="qc/fastqc/{condition}_{biorep}/{condition}_{biorep}_{lane}_fastqc.html",
-    archive="qc/fastqc/{condition}_{biorep}/{condition}_{biorep}_{lane}_fastqc.zip"
+    html="reports/fastqc/{condition}_{biorep}/{condition}_{biorep}_{lane}_fastqc.html",
+    archive="reports/fastqc/{condition}_{biorep}/{condition}_{biorep}_{lane}_fastqc.zip"
   wildcard_constraints:
     condition="(WT|SNF2)",
     biorep="[0-9]+",
@@ -133,17 +143,17 @@ rule fastqc:
 
 rule multiqc_fastq:
   input:
-    expand("qc/fastqc/{condition}_{biorep}/{condition}_{biorep}_{lane}_fastqc.html",
+    expand("reports/fastqc/{condition}_{biorep}/{condition}_{biorep}_{lane}_fastqc.html",
            condition=list(config['conditions']),
            biorep=list(config['biologicalReplicates']),
            lane=list(config['lanes']))
   output:
-    html="qc/fastqc/fastqc_summary.html",
-    data="qc/fastqc/fastqc_summary_data.zip"
+    html="reports/fastqc/fastqc_summary.html",
+    data="reports/fastqc/fastqc_summary_data.zip"
   conda: "envs/angsd.yaml"
   shell:
     """
-    multiqc -z -m fastqc -n fastqc_summary -o qc/fastqc qc/fastqc
+    multiqc -z -m fastqc -n fastqc_summary -o reports/fastqc reports/fastqc
     """
 
 ################################################################################
@@ -157,7 +167,7 @@ rule star_genome_index:
     fasta=config['genome']['fasta'],
     gtf=config['txome']['gtf']
   output:
-    idx="data/idx/sacCer3_STARindex/SAindex"
+    idx="resources/idx/sacCer3_STARindex/SAindex"
   params:
     ## TODO: Change sjdbOverhang to a parameter
     tmpDir=lambda _: config["tmpDir"] + "/STAR_genome"
@@ -169,7 +179,7 @@ rule star_genome_index:
     """
     rm -rf {params.tmpDir}
     mkdir -p $(dirname {params.tmpDir})
-    mkdir -p data/idx
+    mkdir -p resources/idx
     STAR --runMode genomeGenerate \\
       --runThreadN {threads} \\
       --genomeDir $(dirname {output.idx}) \\
@@ -182,13 +192,13 @@ rule star_genome_index:
 
 rule star_align:
   input:
-    fastq=expand("data/fastq/{condition}_{biorep}/{condition}_{biorep}_{lane}.fastq.gz",
+    fastq=expand("resources/fastq/{condition}_{biorep}/{condition}_{biorep}_{lane}.fastq.gz",
                  lane=list(config['lanes']), allow_missing=True),
-    idx="data/idx/sacCer3_STARindex/SAindex"
+    idx="resources/idx/sacCer3_STARindex/SAindex"
   output:
-    "data/bam/STAR/{condition}_{biorep}.Aligned.sortedByCoord.out.bam"
+    "resources/bam/STAR/{condition}_{biorep}.Aligned.sortedByCoord.out.bam"
   params:
-    prefix=lambda wcs: "data/bam/STAR/%s_%s." % (wcs.condition, wcs.biorep),
+    prefix=lambda wcs: "resources/bam/STAR/%s_%s." % (wcs.condition, wcs.biorep),
     inputStr=lambda _, input: ",".join(input[:-1])
   threads: 1
   conda: "envs/angsd.yaml"
@@ -211,9 +221,9 @@ rule star_align:
 ## Question: Does this need to be generic?
 rule bam_index:
   input:
-    bam=lambda wcs: "data/bam/%s/%s.bam" % (wcs.aligner, wcs.sample)
+    bam=lambda wcs: "resources/bam/%s/%s.bam" % (wcs.aligner, wcs.sample)
   output:
-    "data/bam/{aligner}/{sample}.bam.bai"
+    bai="resources/bam/{aligner}/{sample}.bam.bai"
   wildcard_constraints:
     aligner="(STAR|BWA)"
   conda: "envs/angsd.yaml"
